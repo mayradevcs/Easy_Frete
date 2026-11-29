@@ -1,9 +1,11 @@
 services:
   easyfrete-api:
-    image: ghcr.io/mayyzenacs/easyfrete-api:latest
+    image: ghcr.io/mayradevcs/easyfrete-api:latest
     container_name: easyfrete-api
     pull_policy: always
     restart: unless-stopped
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
     env_file:
       - .env
     volumes:
@@ -30,12 +32,20 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   easyfrete-web:
-    image: ghcr.io/mayyzenacs/easyfrete-web:latest
+    image: ghcr.io/mayradevcs/easyfrete-web:latest
     container_name: easyfrete-web
     pull_policy: always
     restart: unless-stopped
+    depends_on:
+      easyfrete-api:
+        condition: service_healthy
     networks:
       - main_network
     security_opt:
@@ -54,11 +64,17 @@ services:
           memory: 128M
           pids: 100
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1"]
+      test:
+        ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   main_network:

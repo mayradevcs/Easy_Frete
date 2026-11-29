@@ -102,6 +102,7 @@ export interface UsuarioApiResponse {
 
 export interface AuthLoginResponse {
   usuario?: UsuarioApiResponse;
+  accessToken?: string;
 }
 
 export interface ProdutoApiResponse {

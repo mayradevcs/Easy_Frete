@@ -17,371 +17,487 @@ namespace EasyFrete.Api.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
 
-            modelBuilder.Entity("EasyFrete.Api.Models.ConfiguracaoAmazon", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.AmazonSettings", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("LimitePesoTabelaKg")
-                        .HasPrecision(10, 3)
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("LimitePrecoTabelaPeso")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("RegiaoReferenciaDba")
+                    b.Property<string>("DbaReferenceRegion")
                         .IsRequired()
                         .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("RegiaoReferenciaDba");
 
-                    b.Property<decimal>("TaxaFixaObrigatoria")
+                    b.Property<decimal>("MandatoryFixedFee")
                         .HasPrecision(10, 2)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TaxaFixaObrigatoria");
 
-                    b.Property<bool>("UsaPesoCubado")
-                        .HasColumnType("INTEGER");
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("AtualizadoEm");
+
+                    b.Property<bool>("UsesCubicWeight")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("UsaPesoCubado");
+
+                    b.Property<decimal>("WeightTableMaxKg")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LimitePesoTabelaKg");
+
+                    b.Property<decimal>("WeightTablePriceThreshold")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LimitePrecoTabelaPeso");
 
                     b.HasKey("Id");
 
                     b.ToTable("ConfiguracoesAmazon", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.ConfiguracaoMagalu", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.AmazonTariff", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("DivisorCubagem")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("LimiteAcima199")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("LimiteTabela")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("PercentualAbaixoLimiteColeta")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("PercentualAbaixoLimiteFulfillment")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("PercentualReputacaoMinima")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("TaxaFixaObrigatoria")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("ConfiguracoesMagalu", (string)null);
-                });
-
-            modelBuilder.Entity("EasyFrete.Api.Models.ControleEnvioRedefinicao", b =>
-                {
-                    b.Property<string>("EmailHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime?>("BloqueadoAteEm")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("PrimeiraTentativaEm")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("TentativasNaJanela")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("UltimaTentativaEm")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("EmailHash");
-
-                    b.ToTable("ControlesEnvioRedefinicao", (string)null);
-                });
-
-            modelBuilder.Entity("EasyFrete.Api.Models.Notificacao", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("DestinatarioId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("Lida")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime?>("LidaEm")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Mensagem")
+                    b.Property<string>("CustomerShipping")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid?>("ReferenciaId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Tipo")
-                        .IsRequired()
-                        .HasMaxLength(48)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Titulo")
-                        .IsRequired()
-                        .HasMaxLength(140)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("DestinatarioId", "Lida", "CriadoEm");
-
-                    b.ToTable("Notificacoes", (string)null);
-                });
-
-            modelBuilder.Entity("EasyFrete.Api.Models.Produto", b =>
-                {
-                    b.Property<string>("Sku")
-                        .HasMaxLength(64)
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT")
-                        .UseCollation("NOCASE");
+                        .HasColumnName("FreteCliente");
 
-                    b.Property<decimal>("AlturaCm")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MaxPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PrecoMax");
 
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MaxWeightKg")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PesoMaxKg");
 
-                    b.Property<decimal>("ComprimentoCm")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MinPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PrecoMin");
 
-                    b.Property<decimal>("LarguraCm")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MinWeightKg")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PesoMinKg");
 
-                    b.Property<string>("LinkDrive")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Nome")
+                    b.Property<string>("Modality")
                         .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("TEXT");
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Modalidade");
 
-                    b.Property<decimal>("PesoRealKg")
-                        .HasColumnType("TEXT");
+                    b.Property<string>("RuleType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TipoRegra");
 
-                    b.HasKey("Sku");
+                    b.Property<decimal>("TariffAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Tarifa");
 
-                    b.ToTable("Produtos", (string)null);
+                    b.Property<string>("WeightRangeDescription")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DescricaoFaixaPeso");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Modality", "RuleType", "MinPrice", "MaxPrice", "MaxWeightKg")
+                        .HasDatabaseName("IX_TarifasAmazon_Modalidade_TipoRegra_PrecoMin_PrecoMax_PesoMaxKg");
+
+                    b.ToTable("TarifasAmazon", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.SolicitacaoExclusao", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.DeletionRequest", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("TEXT");
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CriadoEm");
 
-                    b.Property<DateTime?>("DecididoEm")
-                        .HasColumnType("TEXT");
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DecididoEm");
 
-                    b.Property<Guid?>("DecididoPorId")
-                        .HasColumnType("TEXT");
+                    b.Property<Guid?>("DecidedById")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DecididoPorId");
 
-                    b.Property<string>("DecididoPorNome")
+                    b.Property<string>("DecidedByName")
                         .HasMaxLength(120)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DecididoPorNome");
 
-                    b.Property<string>("Motivo")
+                    b.Property<string>("DecisionNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ObservacaoDecisao");
+
+                    b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Motivo");
 
-                    b.Property<string>("ObservacaoDecisao")
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT");
+                    b.Property<Guid?>("RequestedById")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("SolicitadoPorId");
 
-                    b.Property<Guid?>("SolicitadoPorId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("SolicitadoPorNome")
+                    b.Property<string>("RequestedByName")
                         .IsRequired()
                         .HasMaxLength(120)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("SolicitadoPorNome");
 
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("UsuarioAlvoEmail")
+                    b.Property<string>("TargetUserEmail")
                         .IsRequired()
                         .HasMaxLength(180)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UsuarioAlvoEmail");
 
-                    b.Property<Guid?>("UsuarioAlvoId")
-                        .HasColumnType("TEXT");
+                    b.Property<Guid?>("TargetUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UsuarioAlvoId");
 
-                    b.Property<string>("UsuarioAlvoNome")
+                    b.Property<string>("TargetUserName")
                         .IsRequired()
                         .HasMaxLength(120)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UsuarioAlvoNome");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SolicitadoPorId", "CriadoEm");
+                    b.HasIndex("RequestedById", "CreatedAt")
+                        .HasDatabaseName("IX_SolicitacoesExclusao_SolicitadoPorId_CriadoEm");
 
-                    b.HasIndex("UsuarioAlvoId", "Status");
+                    b.HasIndex("TargetUserId", "Status")
+                        .HasDatabaseName("IX_SolicitacoesExclusao_UsuarioAlvoId_Status");
 
                     b.ToTable("SolicitacoesExclusao", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.TarifaAmazon", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.MagaluSettings", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("DescricaoFaixaPeso")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("BelowThresholdCollectionPercent")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PercentualAbaixoLimiteColeta");
 
-                    b.Property<string>("FreteCliente")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("BelowThresholdFulfillmentPercent")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PercentualAbaixoLimiteFulfillment");
 
-                    b.Property<string>("Modalidade")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("CubicWeightDivisor")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DivisorCubagem");
 
-                    b.Property<decimal>("PesoMaxKg")
-                        .HasPrecision(10, 3)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MandatoryFixedFee")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("TaxaFixaObrigatoria");
 
-                    b.Property<decimal>("PesoMinKg")
-                        .HasPrecision(10, 3)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MinimumReputationPercent")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PercentualReputacaoMinima");
 
-                    b.Property<decimal>("PrecoMax")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("TableThreshold")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LimiteTabela");
 
-                    b.Property<decimal>("PrecoMin")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("TEXT");
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("AtualizadoEm");
 
-                    b.Property<decimal>("Tarifa")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("TipoRegra")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("UpperTierThreshold")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LimiteAcima199");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Modalidade", "TipoRegra", "PrecoMin", "PrecoMax", "PesoMaxKg");
-
-                    b.ToTable("TarifasAmazon", (string)null);
+                    b.ToTable("ConfiguracoesMagalu", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.TarifaMagalu", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.MagaluTariff", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
 
-                    b.Property<decimal>("Acima199ComDesconto97")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MaxWeightKg")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PesoMaxKg");
 
-                    b.Property<decimal>("Acima199Fulfillment")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MidTierFulfillment")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("De79a199Fulfillment");
 
-                    b.Property<decimal>("Acima199SemDesconto")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MidTierNoDiscount")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("De79a199SemDesconto");
 
-                    b.Property<decimal>("De79a199ComDesconto97")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MidTierWithDiscount97")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("De79a199ComDesconto97");
 
-                    b.Property<decimal>("De79a199Fulfillment")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("MinWeightKg")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PesoMinKg");
 
-                    b.Property<decimal>("De79a199SemDesconto")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DescricaoFaixa")
+                    b.Property<string>("RangeDescription")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DescricaoFaixa");
 
-                    b.Property<decimal>("PesoMaxKg")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("UpperTierFulfillment")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Acima199Fulfillment");
 
-                    b.Property<decimal>("PesoMinKg")
-                        .HasColumnType("TEXT");
+                    b.Property<decimal>("UpperTierNoDiscount")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Acima199SemDesconto");
+
+                    b.Property<decimal>("UpperTierWithDiscount97")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Acima199ComDesconto97");
 
                     b.HasKey("Id");
 
                     b.ToTable("TarifasMagalu", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.TokenRedefinicaoSenha", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.Notification", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CriadoEm")
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CriadoEm");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("Lida");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Mensagem");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LidaEm");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("DestinatarioId");
+
+                    b.Property<Guid?>("ReferenceId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ReferenciaId");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Titulo");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId", "IsRead", "CreatedAt")
+                        .HasDatabaseName("IX_Notificacoes_DestinatarioId_Lida_CriadoEm");
+
+                    b.ToTable("Notificacoes", (string)null);
+                });
+
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.PasswordResetThrottle", b =>
+                {
+                    b.Property<string>("EmailHash")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("ExpiraEm")
+                    b.Property<int>("AttemptsInWindow")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("TentativasNaJanela");
+
+                    b.Property<DateTime>("FirstAttemptAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PrimeiraTentativaEm");
+
+                    b.Property<DateTime>("LastAttemptAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UltimaTentativaEm");
+
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("BloqueadoAteEm");
+
+                    b.HasKey("EmailHash");
+
+                    b.ToTable("ControlesEnvioRedefinicao", (string)null);
+                });
+
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.PasswordResetToken", b =>
+                {
+                    b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("RevogadoEm")
-                        .HasColumnType("TEXT");
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CriadoEm");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ExpiraEm");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("RevogadoEm");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("UsadoEm")
-                        .HasColumnType("TEXT");
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UsadoEm");
 
-                    b.Property<Guid>("UsuarioId")
-                        .HasColumnType("TEXT");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UsuarioId");
 
                     b.HasKey("Id");
 
                     b.HasIndex("TokenHash")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_TokensRedefinicaoSenha_TokenHash");
 
-                    b.HasIndex("UsuarioId", "CriadoEm");
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("IX_TokensRedefinicaoSenha_UsuarioId_CriadoEm");
 
                     b.ToTable("TokensRedefinicaoSenha", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.Usuario", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.Product", b =>
+                {
+                    b.Property<string>("Sku")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<string>("DriveLink")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LinkDrive");
+
+                    b.Property<decimal>("HeightCm")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("AlturaCm");
+
+                    b.Property<decimal>("LengthCm")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ComprimentoCm");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Nome");
+
+                    b.Property<decimal>("RealWeightKg")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("PesoRealKg");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("AtualizadoEm");
+
+                    b.Property<decimal>("WidthCm")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("LarguraCm");
+
+                    b.HasKey("Sku");
+
+                    b.ToTable("Produtos", (string)null);
+                });
+
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("AtualizadoEm")
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CriadoEm");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ExpiraEm");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("FamiliaId");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("RevogadoEm");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CriadoEm")
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("UsuarioId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId")
+                        .HasDatabaseName("IX_TokensAtualizacao_FamiliaId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TokensAtualizacao_TokenHash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("IX_TokensAtualizacao_UsuarioId");
+
+                    b.ToTable("TokensAtualizacao", (string)null);
+                });
+
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.User", b =>
+                {
+                    b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("CriadoEm");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -389,10 +505,11 @@ namespace EasyFrete.Api.Data.Migrations
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
 
-                    b.Property<string>("Nome")
+                    b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .HasColumnName("Nome");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -415,34 +532,53 @@ namespace EasyFrete.Api.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("AtualizadoEm");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_Usuarios_Email");
 
                     b.ToTable("Usuarios", (string)null);
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.Notificacao", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.Notification", b =>
                 {
-                    b.HasOne("EasyFrete.Api.Models.Usuario", "Destinatario")
+                    b.HasOne("EasyFrete.Api.Models.Entities.User", "Recipient")
                         .WithMany()
-                        .HasForeignKey("DestinatarioId")
+                        .HasForeignKey("RecipientId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_Notificacoes_Usuarios_DestinatarioId");
 
-                    b.Navigation("Destinatario");
+                    b.Navigation("Recipient");
                 });
 
-            modelBuilder.Entity("EasyFrete.Api.Models.TokenRedefinicaoSenha", b =>
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.PasswordResetToken", b =>
                 {
-                    b.HasOne("EasyFrete.Api.Models.Usuario", "Usuario")
+                    b.HasOne("EasyFrete.Api.Models.Entities.User", "User")
                         .WithMany()
-                        .HasForeignKey("UsuarioId")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_TokensRedefinicaoSenha_Usuarios_UsuarioId");
 
-                    b.Navigation("Usuario");
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("EasyFrete.Api.Models.Entities.RefreshToken", b =>
+                {
+                    b.HasOne("EasyFrete.Api.Models.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_TokensAtualizacao_Usuarios_UsuarioId");
+
+                    b.Navigation("User");
                 });
 #pragma warning restore 612, 618
         }

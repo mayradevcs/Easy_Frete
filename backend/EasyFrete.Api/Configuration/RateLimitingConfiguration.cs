@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
-using EasyFrete.Api.DTOs;
+using EasyFrete.Api.DTOs.Common;
+using EasyFrete.Api.Models.Constants;
 
 namespace EasyFrete.Api.Configuration;
 
@@ -45,7 +46,7 @@ public static class RateLimitingConfiguration
                         AutoReplenishment = true
                     }));
 
-            // Camada extra por IP para o endpoint de esqueci minha senha (complementa o bloqueio persistente 2x/24h por e-mail)
+            // Extra per-IP layer for forgot-password endpoint (complements persistent 2x/24h per-email lockout)
             options.AddPolicy(PasswordResetPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     GetClientIp(httpContext),
@@ -101,7 +102,7 @@ public static class RateLimitingConfiguration
 
     private static string GetSyncPartitionKey(HttpContext httpContext)
     {
-        var apiKey = httpContext.Request.Headers["X-Api-Key"].ToString().Trim();
+        var apiKey = httpContext.Request.Headers[AuthConstants.ApiKeyHeaderName].ToString().Trim();
         if (string.IsNullOrEmpty(apiKey))
         {
             return $"ip:{GetClientIp(httpContext)}";

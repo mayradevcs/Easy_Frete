@@ -1,11 +1,11 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EasyFrete.Api.Data;
-using EasyFrete.Api.DTOs;
-using EasyFrete.Api.Models;
-using EasyFrete.Api.Services;
+using EasyFrete.Api.DTOs.Freight;
+using EasyFrete.Api.Models.Constants;
+using EasyFrete.Api.Models.Entities;
+using EasyFrete.Api.Services.Freight;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
@@ -22,7 +22,7 @@ public sealed class AmazonFreightServiceUnitTests
     [SetUp]
     public async Task SetUp()
     {
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         await _connection.OpenAsync();
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -46,402 +46,402 @@ public sealed class AmazonFreightServiceUnitTests
     }
 
     [Test]
-    public async Task Preco1899Vs1900_Dba_AlternaPagoPeloClienteParaGratis()
+    public async Task Price1899Vs1900_Dba_SwitchesFromPaidByCustomerToFree()
     {
-        var r1899 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var result1899 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 18.99m,
-            PesoRealKg = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 18.99m,
+            RealWeightKg = 0m,
+            Modality = AmazonModalities.Dba
         });
 
-        Assert.That(r1899.Success, Is.True);
-        Assert.That(r1899.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(r1899.Data.FreteCliente, Is.EqualTo(AmazonFreteClientes.PagoPeloCliente));
-        Assert.That(r1899.Data.TarifaBase, Is.EqualTo(4.50m));
-        Assert.That(r1899.Data.TaxaFixaObrigatoria, Is.EqualTo(0.00m));
-        Assert.That(r1899.Data.ValorFinalFrete, Is.EqualTo(4.50m));
+        Assert.That(result1899.Success, Is.True);
+        Assert.That(result1899.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(result1899.Data.CustomerShipping, Is.EqualTo(AmazonCustomerShippingTypes.PaidByCustomer));
+        Assert.That(result1899.Data.BaseTariff, Is.EqualTo(4.50m));
+        Assert.That(result1899.Data.MandatoryFixedFee, Is.EqualTo(0.00m));
+        Assert.That(result1899.Data.FinalFreightAmount, Is.EqualTo(4.50m));
 
-        var r1900 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var result1900 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 19.00m,
-            PesoRealKg = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 19.00m,
+            RealWeightKg = 0m,
+            Modality = AmazonModalities.Dba
         });
 
-        Assert.That(r1900.Success, Is.True);
-        Assert.That(r1900.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(r1900.Data.FreteCliente, Is.EqualTo(AmazonFreteClientes.Gratis));
-        Assert.That(r1900.Data.TarifaBase, Is.EqualTo(8.50m));
-        Assert.That(r1900.Data.ValorFinalFrete, Is.EqualTo(8.50m));
+        Assert.That(result1900.Success, Is.True);
+        Assert.That(result1900.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(result1900.Data.CustomerShipping, Is.EqualTo(AmazonCustomerShippingTypes.Free));
+        Assert.That(result1900.Data.BaseTariff, Is.EqualTo(8.50m));
+        Assert.That(result1900.Data.FinalFreightAmount, Is.EqualTo(8.50m));
     }
 
     [Test]
-    public async Task Preco2999Vs3000_DbaEFba_AplicaFaixaFixaCorreta()
+    public async Task Price2999Vs3000_DbaAndFba_AppliesCorrectFixedBand()
     {
-        var dba2999 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba2999 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 29.99m,
-            PesoRealKg = 0.5m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 29.99m,
+            RealWeightKg = 0.5m,
+            Modality = AmazonModalities.Dba
         });
-        var dba3000 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba3000 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 30.00m,
-            PesoRealKg = 0.5m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 30.00m,
+            RealWeightKg = 0.5m,
+            Modality = AmazonModalities.Dba
         });
 
         Assert.That(dba2999.Success, Is.True);
-        Assert.That(dba2999.Data!.ValorFinalFrete, Is.EqualTo(8.50m));
+        Assert.That(dba2999.Data!.FinalFreightAmount, Is.EqualTo(8.50m));
         Assert.That(dba3000.Success, Is.True);
-        Assert.That(dba3000.Data!.ValorFinalFrete, Is.EqualTo(11.95m));
+        Assert.That(dba3000.Data!.FinalFreightAmount, Is.EqualTo(11.95m));
 
-        var fba2999 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba2999 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 29.99m,
-            PesoRealKg = 0.5m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 29.99m,
+            RealWeightKg = 0.5m,
+            Modality = AmazonModalities.Fba
         });
-        var fba3000 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba3000 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 30.00m,
-            PesoRealKg = 0.5m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 30.00m,
+            RealWeightKg = 0.5m,
+            Modality = AmazonModalities.Fba
         });
 
         Assert.That(fba2999.Success, Is.True);
-        Assert.That(fba2999.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(fba2999.Data.ValorFinalFrete, Is.EqualTo(6.50m));
+        Assert.That(fba2999.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(fba2999.Data.FinalFreightAmount, Is.EqualTo(6.50m));
 
         Assert.That(fba3000.Success, Is.True);
-        Assert.That(fba3000.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(fba3000.Data.ValorFinalFrete, Is.EqualTo(9.75m));
+        Assert.That(fba3000.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(fba3000.Data.FinalFreightAmount, Is.EqualTo(9.75m));
     }
 
     [Test]
-    public async Task Preco7899Vs7900_TransicaoDeFixoParaFaixaPeso()
+    public async Task Price7899Vs7900_TransitionsFromFixedToWeightRange()
     {
-        var dba7899 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba7899 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 78.99m,
-            PesoRealKg = 0.25m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 78.99m,
+            RealWeightKg = 0.25m,
+            Modality = AmazonModalities.Dba
         });
-        var dba7900 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba7900 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 79.00m,
-            PesoRealKg = 0.25m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 79.00m,
+            RealWeightKg = 0.25m,
+            Modality = AmazonModalities.Dba
         });
 
         Assert.That(dba7899.Success, Is.True);
-        Assert.That(dba7899.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(dba7899.Data.ValorFinalFrete, Is.EqualTo(11.95m));
+        Assert.That(dba7899.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(dba7899.Data.FinalFreightAmount, Is.EqualTo(11.95m));
 
         Assert.That(dba7900.Success, Is.True);
-        Assert.That(dba7900.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.FaixaPeso));
-        Assert.That(dba7900.Data.DescricaoFaixaPeso, Is.EqualTo("0-250g"));
-        Assert.That(dba7900.Data.ValorFinalFrete, Is.EqualTo(19.45m));
+        Assert.That(dba7900.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.WeightRange));
+        Assert.That(dba7900.Data.WeightRangeDescription, Is.EqualTo("0-250g"));
+        Assert.That(dba7900.Data.FinalFreightAmount, Is.EqualTo(19.45m));
 
-        var fba7899 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba7899 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 78.99m,
-            PesoRealKg = 0.10m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 78.99m,
+            RealWeightKg = 0.10m,
+            Modality = AmazonModalities.Fba
         });
-        var fba7900 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba7900 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 79.00m,
-            PesoRealKg = 0.10m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 79.00m,
+            RealWeightKg = 0.10m,
+            Modality = AmazonModalities.Fba
         });
 
         Assert.That(fba7899.Success, Is.True);
-        Assert.That(fba7899.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(fba7899.Data.ValorFinalFrete, Is.EqualTo(9.75m));
+        Assert.That(fba7899.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(fba7899.Data.FinalFreightAmount, Is.EqualTo(9.75m));
 
         Assert.That(fba7900.Success, Is.True);
-        Assert.That(fba7900.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.FaixaPeso));
-        Assert.That(fba7900.Data.DescricaoFaixaPeso, Is.EqualTo("0 a 100g"));
-        Assert.That(fba7900.Data.ValorFinalFrete, Is.EqualTo(14.20m));
+        Assert.That(fba7900.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.WeightRange));
+        Assert.That(fba7900.Data.WeightRangeDescription, Is.EqualTo("0 a 100g"));
+        Assert.That(fba7900.Data.FinalFreightAmount, Is.EqualTo(14.20m));
     }
 
     [Test]
-    public async Task PesoExatoNaFronteira_Fba010KgEDba025Kg_NaoPulaParaFaixaSeguinte()
+    public async Task ExactBoundaryWeight_Fba010KgAndDba025Kg_DoesNotSkipToNextBand()
     {
-        var fba010 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba010 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 120.00m,
-            PesoRealKg = 0.10m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 120.00m,
+            RealWeightKg = 0.10m,
+            Modality = AmazonModalities.Fba
         });
         Assert.That(fba010.Success, Is.True);
-        Assert.That(fba010.Data!.DescricaoFaixaPeso, Is.EqualTo("0 a 100g"));
-        Assert.That(fba010.Data.ValorFinalFrete, Is.EqualTo(14.20m));
+        Assert.That(fba010.Data!.WeightRangeDescription, Is.EqualTo("0 a 100g"));
+        Assert.That(fba010.Data.FinalFreightAmount, Is.EqualTo(14.20m));
 
-        var fba0101 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba0101 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 120.00m,
-            PesoRealKg = 0.101m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 120.00m,
+            RealWeightKg = 0.101m,
+            Modality = AmazonModalities.Fba
         });
         Assert.That(fba0101.Success, Is.True);
-        Assert.That(fba0101.Data!.DescricaoFaixaPeso, Is.EqualTo("100g a 250g"));
-        Assert.That(fba0101.Data.ValorFinalFrete, Is.EqualTo(15.90m));
+        Assert.That(fba0101.Data!.WeightRangeDescription, Is.EqualTo("100g a 250g"));
+        Assert.That(fba0101.Data.FinalFreightAmount, Is.EqualTo(15.90m));
 
-        var dba025 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba025 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 120.00m,
-            PesoRealKg = 0.25m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 120.00m,
+            RealWeightKg = 0.25m,
+            Modality = AmazonModalities.Dba
         });
         Assert.That(dba025.Success, Is.True);
-        Assert.That(dba025.Data!.DescricaoFaixaPeso, Is.EqualTo("0-250g"));
-        Assert.That(dba025.Data.ValorFinalFrete, Is.EqualTo(19.45m));
+        Assert.That(dba025.Data!.WeightRangeDescription, Is.EqualTo("0-250g"));
+        Assert.That(dba025.Data.FinalFreightAmount, Is.EqualTo(19.45m));
 
-        var dba0251 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba0251 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 120.00m,
-            PesoRealKg = 0.251m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 120.00m,
+            RealWeightKg = 0.251m,
+            Modality = AmazonModalities.Dba
         });
         Assert.That(dba0251.Success, Is.True);
-        Assert.That(dba0251.Data!.DescricaoFaixaPeso, Is.EqualTo("250g-500g"));
-        Assert.That(dba0251.Data.ValorFinalFrete, Is.EqualTo(21.95m));
+        Assert.That(dba0251.Data!.WeightRangeDescription, Is.EqualTo("250g-500g"));
+        Assert.That(dba0251.Data.FinalFreightAmount, Is.EqualTo(21.95m));
     }
 
     [Test]
-    public async Task Peso1000Vs1020Vs1110_AplicaKgAdicionalComCeiling()
+    public async Task Weight1000Vs1020Vs1110_AppliesAdditionalKgWithCeiling()
     {
-        var peso10 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var weight10 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 150.00m,
-            PesoRealKg = 10.00m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 150.00m,
+            RealWeightKg = 10.00m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(peso10.Success, Is.True);
-        Assert.That(peso10.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.FaixaPeso));
-        Assert.That(peso10.Data.DescricaoFaixaPeso, Is.EqualTo("9-10kg"));
-        Assert.That(peso10.Data.KgExcedentes, Is.EqualTo(0));
-        Assert.That(peso10.Data.ValorFinalFrete, Is.EqualTo(58.95m));
+        Assert.That(weight10.Success, Is.True);
+        Assert.That(weight10.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.WeightRange));
+        Assert.That(weight10.Data.WeightRangeDescription, Is.EqualTo("9-10kg"));
+        Assert.That(weight10.Data.ExcessKg, Is.EqualTo(0));
+        Assert.That(weight10.Data.FinalFreightAmount, Is.EqualTo(58.95m));
 
-        var peso1020 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var weight1020 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 150.00m,
-            PesoRealKg = 10.20m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 150.00m,
+            RealWeightKg = 10.20m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(peso1020.Success, Is.True);
-        Assert.That(peso1020.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.KgAdicional));
-        Assert.That(peso1020.Data.DescricaoFaixaPeso, Is.EqualTo("9-10kg"));
-        Assert.That(peso1020.Data.TarifaBase, Is.EqualTo(58.95m));
-        Assert.That(peso1020.Data.KgExcedentes, Is.EqualTo(1));
-        Assert.That(peso1020.Data.TarifaKgAdicional, Is.EqualTo(4.50m));
-        Assert.That(peso1020.Data.ValorKgExcedente, Is.EqualTo(4.50m));
-        Assert.That(peso1020.Data.ValorFinalFrete, Is.EqualTo(63.45m));
+        Assert.That(weight1020.Success, Is.True);
+        Assert.That(weight1020.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.AdditionalKg));
+        Assert.That(weight1020.Data.WeightRangeDescription, Is.EqualTo("9-10kg"));
+        Assert.That(weight1020.Data.BaseTariff, Is.EqualTo(58.95m));
+        Assert.That(weight1020.Data.ExcessKg, Is.EqualTo(1));
+        Assert.That(weight1020.Data.AdditionalKgTariff, Is.EqualTo(4.50m));
+        Assert.That(weight1020.Data.ExcessKgAmount, Is.EqualTo(4.50m));
+        Assert.That(weight1020.Data.FinalFreightAmount, Is.EqualTo(63.45m));
 
-        var peso1110 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var weight1110 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 150.00m,
-            PesoRealKg = 11.10m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 150.00m,
+            RealWeightKg = 11.10m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(peso1110.Success, Is.True);
-        Assert.That(peso1110.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.KgAdicional));
-        Assert.That(peso1110.Data.KgExcedentes, Is.EqualTo(2));
-        Assert.That(peso1110.Data.ValorKgExcedente, Is.EqualTo(9.00m));
-        Assert.That(peso1110.Data.ValorFinalFrete, Is.EqualTo(67.95m));
+        Assert.That(weight1110.Success, Is.True);
+        Assert.That(weight1110.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.AdditionalKg));
+        Assert.That(weight1110.Data.ExcessKg, Is.EqualTo(2));
+        Assert.That(weight1110.Data.ExcessKgAmount, Is.EqualTo(9.00m));
+        Assert.That(weight1110.Data.FinalFreightAmount, Is.EqualTo(67.95m));
     }
 
     [Test]
-    public async Task PrecoAcimaOuIgual200_DbaZona45EFba_FaixaPesoEKgAdicional()
+    public async Task PriceAtOrAbove200_DbaZone45AndFba_WeightRangeAndAdditionalKg()
     {
-        var dba200 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var dba200 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 200.00m,
-            PesoRealKg = 0.25m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 200.00m,
+            RealWeightKg = 0.25m,
+            Modality = AmazonModalities.Dba
         });
         Assert.That(dba200.Success, Is.True);
-        Assert.That(dba200.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.FaixaPeso));
-        Assert.That(dba200.Data.ValorFinalFrete, Is.EqualTo(23.45m));
+        Assert.That(dba200.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.WeightRange));
+        Assert.That(dba200.Data.FinalFreightAmount, Is.EqualTo(23.45m));
 
-        var fba200 = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba200 = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 200.00m,
-            PesoRealKg = 0.10m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 200.00m,
+            RealWeightKg = 0.10m,
+            Modality = AmazonModalities.Fba
         });
         Assert.That(fba200.Success, Is.True);
-        Assert.That(fba200.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.FaixaPeso));
-        Assert.That(fba200.Data.ValorFinalFrete, Is.EqualTo(16.50m));
+        Assert.That(fba200.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.WeightRange));
+        Assert.That(fba200.Data.FinalFreightAmount, Is.EqualTo(16.50m));
 
-        var fba249KgExtra = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var fba249ExtraKg = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 249.90m,
-            PesoRealKg = 11.10m,
-            Modalidade = AmazonModalidades.Fba
+            ProductPrice = 249.90m,
+            RealWeightKg = 11.10m,
+            Modality = AmazonModalities.Fba
         });
-        Assert.That(fba249KgExtra.Success, Is.True);
-        Assert.That(fba249KgExtra.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.KgAdicional));
-        Assert.That(fba249KgExtra.Data.TarifaBase, Is.EqualTo(55.40m));
-        Assert.That(fba249KgExtra.Data.KgExcedentes, Is.EqualTo(2));
-        Assert.That(fba249KgExtra.Data.TarifaKgAdicional, Is.EqualTo(4.40m));
-        Assert.That(fba249KgExtra.Data.ValorKgExcedente, Is.EqualTo(8.80m));
-        Assert.That(fba249KgExtra.Data.ValorFinalFrete, Is.EqualTo(64.20m));
+        Assert.That(fba249ExtraKg.Success, Is.True);
+        Assert.That(fba249ExtraKg.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.AdditionalKg));
+        Assert.That(fba249ExtraKg.Data.BaseTariff, Is.EqualTo(55.40m));
+        Assert.That(fba249ExtraKg.Data.ExcessKg, Is.EqualTo(2));
+        Assert.That(fba249ExtraKg.Data.AdditionalKgTariff, Is.EqualTo(4.40m));
+        Assert.That(fba249ExtraKg.Data.ExcessKgAmount, Is.EqualTo(8.80m));
+        Assert.That(fba249ExtraKg.Data.FinalFreightAmount, Is.EqualTo(64.20m));
     }
 
     [Test]
-    public async Task SkuComDimensoesGrandes_IgnoraCubagemUsaApenasPesoRealERetornaMedidas()
+    public async Task SkuWithLargeDimensions_IgnoresCubicWeightUsesRealWeightOnlyAndReturnsMeasures()
     {
-        _db.Produtos.Add(new Produto
+        _db.Products.Add(new Product
         {
             Sku = "AMZ-CAIXA-LEVE",
-            Nome = "Caixa Grande Leve",
-            PesoRealKg = 0.25m,
-            ComprimentoCm = 100m,
-            LarguraCm = 100m,
-            AlturaCm = 100m,
-            AtualizadoEm = DateTime.UtcNow
+            Name = "Caixa Grande Leve",
+            RealWeightKg = 0.25m,
+            LengthCm = 100m,
+            WidthCm = 100m,
+            HeightCm = 100m,
+            UpdatedAt = DateTime.UtcNow
         });
         await _db.SaveChangesAsync();
 
-        var resultado = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var result = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
             Sku = "amz-caixa-leve",
-            PrecoProduto = 100.00m,
-            PesoRealKg = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 100.00m,
+            RealWeightKg = 0m,
+            Modality = AmazonModalities.Dba
         });
 
-        Assert.That(resultado.Success, Is.True);
-        Assert.That(resultado.Data!.OrigemMedidas, Is.EqualTo("SKU_CADASTRO"));
-        Assert.That(resultado.Data.PesoRealKg, Is.EqualTo(0.25m));
-        Assert.That(resultado.Data.ComprimentoCm, Is.EqualTo(100m));
-        Assert.That(resultado.Data.LarguraCm, Is.EqualTo(100m));
-        Assert.That(resultado.Data.AlturaCm, Is.EqualTo(100m));
-        Assert.That(resultado.Data.DescricaoFaixaPeso, Is.EqualTo("0-250g"));
-        Assert.That(resultado.Data.ValorFinalFrete, Is.EqualTo(19.45m));
+        Assert.That(result.Success, Is.True);
+        Assert.That(result.Data!.MeasureSource, Is.EqualTo(FreightConstants.CatalogSkuMeasureSource));
+        Assert.That(result.Data.RealWeightKg, Is.EqualTo(0.25m));
+        Assert.That(result.Data.LengthCm, Is.EqualTo(100m));
+        Assert.That(result.Data.WidthCm, Is.EqualTo(100m));
+        Assert.That(result.Data.HeightCm, Is.EqualTo(100m));
+        Assert.That(result.Data.WeightRangeDescription, Is.EqualTo("0-250g"));
+        Assert.That(result.Data.FinalFreightAmount, Is.EqualTo(19.45m));
     }
 
     [Test]
-    public async Task ConfiguracaoDinamica_AlteraLimitesETaxaFixaSemHardcode()
+    public async Task DynamicConfiguration_UpdatesThresholdsAndFixedFeeWithoutHardcoding()
     {
-        var cfg = await _db.ConfiguracoesAmazon.FirstAsync(c => c.Id == 1);
-        cfg.TaxaFixaObrigatoria = 3.50m;
-        cfg.LimitePrecoTabelaPeso = 100m;
-        cfg.LimitePesoTabelaKg = 5m;
+        var cfg = await _db.AmazonSettings.FirstAsync(c => c.Id == 1);
+        cfg.MandatoryFixedFee = 3.50m;
+        cfg.WeightTablePriceThreshold = 100m;
+        cfg.WeightTableMaxKg = 5m;
         await _db.SaveChangesAsync();
 
-        // Preço 90 (< 100 novo limite): usa FIXO se existir faixa cobrindo 90, ou se ajustarmos faixa
-        var faixaFixa = await _db.TarifasAmazon.FirstAsync(t => t.Id == 3);
-        faixaFixa.PrecoMax = 99.99m;
+        // Price 90 (< 100 new threshold): uses FIXED when a matching band exists
+        var fixedBand = await _db.AmazonTariffs.FirstAsync(t => t.Id == 3);
+        fixedBand.MaxPrice = 99.99m;
         await _db.SaveChangesAsync();
 
-        var abaixoNovoLimite = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var belowNewThreshold = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 90.00m,
-            PesoRealKg = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 90.00m,
+            RealWeightKg = 0m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(abaixoNovoLimite.Success, Is.True);
-        Assert.That(abaixoNovoLimite.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.Fixo));
-        Assert.That(abaixoNovoLimite.Data.TaxaFixaObrigatoria, Is.EqualTo(3.50m));
-        Assert.That(abaixoNovoLimite.Data.ValorFinalFrete, Is.EqualTo(15.45m));
+        Assert.That(belowNewThreshold.Success, Is.True);
+        Assert.That(belowNewThreshold.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.Fixed));
+        Assert.That(belowNewThreshold.Data.MandatoryFixedFee, Is.EqualTo(3.50m));
+        Assert.That(belowNewThreshold.Data.FinalFreightAmount, Is.EqualTo(15.45m));
 
-        // Peso 6.2 kg (> 5 kg novo limite): 2 kg excedentes + taxa fixa 3.50
-        var acimaNovoPeso = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        // Weight 6.2 kg (> 5 kg new limit): 2 excess kg + fixed fee 3.50
+        var aboveNewWeight = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 120.00m,
-            PesoRealKg = 6.20m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 120.00m,
+            RealWeightKg = 6.20m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(acimaNovoPeso.Success, Is.True);
-        Assert.That(acimaNovoPeso.Data!.TipoRegra, Is.EqualTo(AmazonTiposRegra.KgAdicional));
-        Assert.That(acimaNovoPeso.Data.KgExcedentes, Is.EqualTo(2));
-        Assert.That(acimaNovoPeso.Data.TaxaFixaObrigatoria, Is.EqualTo(3.50m));
-        Assert.That(acimaNovoPeso.Data.ValorFinalFrete, Is.EqualTo(58.95m + 9.00m + 3.50m));
+        Assert.That(aboveNewWeight.Success, Is.True);
+        Assert.That(aboveNewWeight.Data!.RuleType, Is.EqualTo(AmazonRuleTypes.AdditionalKg));
+        Assert.That(aboveNewWeight.Data.ExcessKg, Is.EqualTo(2));
+        Assert.That(aboveNewWeight.Data.MandatoryFixedFee, Is.EqualTo(3.50m));
+        Assert.That(aboveNewWeight.Data.FinalFreightAmount, Is.EqualTo(58.95m + 9.00m + 3.50m));
     }
 
     [Test]
-    public async Task EntradasInvalidas_RetornamStatusCodesApropriados()
+    public async Task InvalidInputs_ReturnAppropriateStatusCodes()
     {
-        var precoZero = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var zeroPrice = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 0m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(precoZero.Success, Is.False);
-        Assert.That(precoZero.StatusCode, Is.EqualTo(400));
+        Assert.That(zeroPrice.Success, Is.False);
+        Assert.That(zeroPrice.StatusCode, Is.EqualTo(400));
 
-        var modalidadeInvalida = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var invalidModality = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 50m,
-            Modalidade = "OUTRA"
+            ProductPrice = 50m,
+            Modality = "OUTRA"
         });
-        Assert.That(modalidadeInvalida.Success, Is.False);
-        Assert.That(modalidadeInvalida.StatusCode, Is.EqualTo(400));
+        Assert.That(invalidModality.Success, Is.False);
+        Assert.That(invalidModality.StatusCode, Is.EqualTo(400));
 
-        var semPesoAcimaLimite = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var missingWeightAboveLimit = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
-            PrecoProduto = 79m,
-            PesoRealKg = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 79m,
+            RealWeightKg = 0m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(semPesoAcimaLimite.Success, Is.False);
-        Assert.That(semPesoAcimaLimite.StatusCode, Is.EqualTo(400));
+        Assert.That(missingWeightAboveLimit.Success, Is.False);
+        Assert.That(missingWeightAboveLimit.StatusCode, Is.EqualTo(400));
 
-        var skuInexistente = await _service.CalcularAsync(new CalcularFreteAmazonRequest
+        var missingSku = await _service.CalculateAsync(new CalculateAmazonFreightRequest
         {
             Sku = "NAO-EXISTE",
-            PrecoProduto = 79m,
-            PesoRealKg = 0m,
-            Modalidade = AmazonModalidades.Dba
+            ProductPrice = 79m,
+            RealWeightKg = 0m,
+            Modality = AmazonModalities.Dba
         });
-        Assert.That(skuInexistente.Success, Is.False);
-        Assert.That(skuInexistente.StatusCode, Is.EqualTo(404));
+        Assert.That(missingSku.Success, Is.False);
+        Assert.That(missingSku.StatusCode, Is.EqualTo(404));
     }
 
     private static void SeedDefaultAmazonData(AppDbContext db)
     {
-        db.ConfiguracoesAmazon.Add(new ConfiguracaoAmazon
+        db.AmazonSettings.Add(new AmazonSettings
         {
             Id = 1,
-            UsaPesoCubado = false,
-            LimitePrecoTabelaPeso = 79m,
-            LimitePesoTabelaKg = 10m,
-            RegiaoReferenciaDba = "ZONA_4_5",
-            TaxaFixaObrigatoria = 0m,
-            AtualizadoEm = DateTime.UtcNow
+            UsesCubicWeight = false,
+            WeightTablePriceThreshold = 79m,
+            WeightTableMaxKg = 10m,
+            DbaReferenceRegion = "ZONA_4_5",
+            MandatoryFixedFee = 0m,
+            UpdatedAt = DateTime.UtcNow
         });
 
-        db.TarifasAmazon.AddRange(
+        db.AmazonTariffs.AddRange(
             // DBA FIXO
-            new TarifaAmazon { Id = 1, Modalidade = "DBA", TipoRegra = "FIXO", DescricaoFaixaPeso = "Qualquer peso", PrecoMin = 0m, PrecoMax = 18.99m, PesoMinKg = 0m, PesoMaxKg = 99999m, Tarifa = 4.50m, FreteCliente = "PAGO_PELO_CLIENTE" },
-            new TarifaAmazon { Id = 2, Modalidade = "DBA", TipoRegra = "FIXO", DescricaoFaixaPeso = "Qualquer peso", PrecoMin = 19.00m, PrecoMax = 29.99m, PesoMinKg = 0m, PesoMaxKg = 99999m, Tarifa = 8.50m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 3, Modalidade = "DBA", TipoRegra = "FIXO", DescricaoFaixaPeso = "Qualquer peso", PrecoMin = 30.00m, PrecoMax = 78.99m, PesoMinKg = 0m, PesoMaxKg = 99999m, Tarifa = 11.95m, FreteCliente = "GRATIS" },
+            new AmazonTariff { Id = 1, Modality = "DBA", RuleType = "FIXO", WeightRangeDescription = "Qualquer peso", MinPrice = 0m, MaxPrice = 18.99m, MinWeightKg = 0m, MaxWeightKg = 99999m, TariffAmount = 4.50m, CustomerShipping = "PAGO_PELO_CLIENTE" },
+            new AmazonTariff { Id = 2, Modality = "DBA", RuleType = "FIXO", WeightRangeDescription = "Qualquer peso", MinPrice = 19.00m, MaxPrice = 29.99m, MinWeightKg = 0m, MaxWeightKg = 99999m, TariffAmount = 8.50m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 3, Modality = "DBA", RuleType = "FIXO", WeightRangeDescription = "Qualquer peso", MinPrice = 30.00m, MaxPrice = 78.99m, MinWeightKg = 0m, MaxWeightKg = 99999m, TariffAmount = 11.95m, CustomerShipping = "GRATIS" },
             // FBA FIXO
-            new TarifaAmazon { Id = 4, Modalidade = "FBA", TipoRegra = "FIXO", DescricaoFaixaPeso = "Qualquer peso", PrecoMin = 0m, PrecoMax = 29.99m, PesoMinKg = 0m, PesoMaxKg = 99999m, Tarifa = 6.50m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 5, Modalidade = "FBA", TipoRegra = "FIXO", DescricaoFaixaPeso = "Qualquer peso", PrecoMin = 30.00m, PrecoMax = 78.99m, PesoMinKg = 0m, PesoMaxKg = 99999m, Tarifa = 9.75m, FreteCliente = "GRATIS" },
+            new AmazonTariff { Id = 4, Modality = "FBA", RuleType = "FIXO", WeightRangeDescription = "Qualquer peso", MinPrice = 0m, MaxPrice = 29.99m, MinWeightKg = 0m, MaxWeightKg = 99999m, TariffAmount = 6.50m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 5, Modality = "FBA", RuleType = "FIXO", WeightRangeDescription = "Qualquer peso", MinPrice = 30.00m, MaxPrice = 78.99m, MinWeightKg = 0m, MaxWeightKg = 99999m, TariffAmount = 9.75m, CustomerShipping = "GRATIS" },
             // DBA 79-199.99
-            new TarifaAmazon { Id = 6, Modalidade = "DBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "0-250g", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 0m, PesoMaxKg = 0.25m, Tarifa = 19.45m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 7, Modalidade = "DBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "250g-500g", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 0.25m, PesoMaxKg = 0.50m, Tarifa = 21.95m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 8, Modalidade = "DBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "9-10kg", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 9.00m, PesoMaxKg = 10.00m, Tarifa = 58.95m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 9, Modalidade = "DBA", TipoRegra = "KG_ADICIONAL", DescricaoFaixaPeso = "Kg adicional", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 10.00m, PesoMaxKg = 99999m, Tarifa = 4.50m, FreteCliente = "GRATIS" },
+            new AmazonTariff { Id = 6, Modality = "DBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "0-250g", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 0m, MaxWeightKg = 0.25m, TariffAmount = 19.45m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 7, Modality = "DBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "250g-500g", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 0.25m, MaxWeightKg = 0.50m, TariffAmount = 21.95m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 8, Modality = "DBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "9-10kg", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 9.00m, MaxWeightKg = 10.00m, TariffAmount = 58.95m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 9, Modality = "DBA", RuleType = "KG_ADICIONAL", WeightRangeDescription = "Kg adicional", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 10.00m, MaxWeightKg = 99999m, TariffAmount = 4.50m, CustomerShipping = "GRATIS" },
             // DBA >= 200
-            new TarifaAmazon { Id = 10, Modalidade = "DBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "0-250g", PrecoMin = 200.00m, PrecoMax = 999999.99m, PesoMinKg = 0m, PesoMaxKg = 0.25m, Tarifa = 23.45m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 11, Modalidade = "DBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "9-10kg", PrecoMin = 200.00m, PrecoMax = 999999.99m, PesoMinKg = 9.00m, PesoMaxKg = 10.00m, Tarifa = 72.95m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 12, Modalidade = "DBA", TipoRegra = "KG_ADICIONAL", DescricaoFaixaPeso = "Kg adicional", PrecoMin = 200.00m, PrecoMax = 999999.99m, PesoMinKg = 10.00m, PesoMaxKg = 99999m, Tarifa = 5.20m, FreteCliente = "GRATIS" },
+            new AmazonTariff { Id = 10, Modality = "DBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "0-250g", MinPrice = 200.00m, MaxPrice = 999999.99m, MinWeightKg = 0m, MaxWeightKg = 0.25m, TariffAmount = 23.45m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 11, Modality = "DBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "9-10kg", MinPrice = 200.00m, MaxPrice = 999999.99m, MinWeightKg = 9.00m, MaxWeightKg = 10.00m, TariffAmount = 72.95m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 12, Modality = "DBA", RuleType = "KG_ADICIONAL", WeightRangeDescription = "Kg adicional", MinPrice = 200.00m, MaxPrice = 999999.99m, MinWeightKg = 10.00m, MaxWeightKg = 99999m, TariffAmount = 5.20m, CustomerShipping = "GRATIS" },
             // FBA 79-199.99
-            new TarifaAmazon { Id = 13, Modalidade = "FBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "0 a 100g", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 0m, PesoMaxKg = 0.10m, Tarifa = 14.20m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 14, Modalidade = "FBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "100g a 250g", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 0.10m, PesoMaxKg = 0.25m, Tarifa = 15.90m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 15, Modalidade = "FBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "9 a 10kg", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 9.00m, PesoMaxKg = 10.00m, Tarifa = 47.90m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 16, Modalidade = "FBA", TipoRegra = "KG_ADICIONAL", DescricaoFaixaPeso = "Kg adicional", PrecoMin = 79.00m, PrecoMax = 199.99m, PesoMinKg = 10.00m, PesoMaxKg = 99999m, Tarifa = 3.90m, FreteCliente = "GRATIS" },
+            new AmazonTariff { Id = 13, Modality = "FBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "0 a 100g", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 0m, MaxWeightKg = 0.10m, TariffAmount = 14.20m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 14, Modality = "FBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "100g a 250g", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 0.10m, MaxWeightKg = 0.25m, TariffAmount = 15.90m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 15, Modality = "FBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "9 a 10kg", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 9.00m, MaxWeightKg = 10.00m, TariffAmount = 47.90m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 16, Modality = "FBA", RuleType = "KG_ADICIONAL", WeightRangeDescription = "Kg adicional", MinPrice = 79.00m, MaxPrice = 199.99m, MinWeightKg = 10.00m, MaxWeightKg = 99999m, TariffAmount = 3.90m, CustomerShipping = "GRATIS" },
             // FBA >= 200
-            new TarifaAmazon { Id = 17, Modalidade = "FBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "0 a 100g", PrecoMin = 200.00m, PrecoMax = 999999.99m, PesoMinKg = 0m, PesoMaxKg = 0.10m, Tarifa = 16.50m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 18, Modalidade = "FBA", TipoRegra = "FAIXA_PESO", DescricaoFaixaPeso = "9 a 10kg", PrecoMin = 200.00m, PrecoMax = 999999.99m, PesoMinKg = 9.00m, PesoMaxKg = 10.00m, Tarifa = 55.40m, FreteCliente = "GRATIS" },
-            new TarifaAmazon { Id = 19, Modalidade = "FBA", TipoRegra = "KG_ADICIONAL", DescricaoFaixaPeso = "Kg adicional", PrecoMin = 200.00m, PrecoMax = 999999.99m, PesoMinKg = 10.00m, PesoMaxKg = 99999m, Tarifa = 4.40m, FreteCliente = "GRATIS" });
+            new AmazonTariff { Id = 17, Modality = "FBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "0 a 100g", MinPrice = 200.00m, MaxPrice = 999999.99m, MinWeightKg = 0m, MaxWeightKg = 0.10m, TariffAmount = 16.50m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 18, Modality = "FBA", RuleType = "FAIXA_PESO", WeightRangeDescription = "9 a 10kg", MinPrice = 200.00m, MaxPrice = 999999.99m, MinWeightKg = 9.00m, MaxWeightKg = 10.00m, TariffAmount = 55.40m, CustomerShipping = "GRATIS" },
+            new AmazonTariff { Id = 19, Modality = "FBA", RuleType = "KG_ADICIONAL", WeightRangeDescription = "Kg adicional", MinPrice = 200.00m, MaxPrice = 999999.99m, MinWeightKg = 10.00m, MaxWeightKg = 99999m, TariffAmount = 4.40m, CustomerShipping = "GRATIS" });
     }
 }
 
@@ -466,7 +466,7 @@ public sealed class AmazonEndpointsIntegrationTests
     }
 
     [Test]
-    public async Task AmazonEndpoints_ExigemAutenticacaoEAplicamEscopoDeApiKey()
+    public async Task AmazonEndpoints_RequireAuthAndEnforceApiKeyScope()
     {
         var configNoAuth = await _client.GetAsync("/api/v1/tarifas/amazon/config");
         Assert.That(configNoAuth.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
@@ -477,7 +477,7 @@ public sealed class AmazonEndpointsIntegrationTests
         var calcNoAuth = await _client.PostAsJsonAsync("/api/v1/frete/amazon/calcular", new { });
         Assert.That(calcNoAuth.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        // Chave de sync não autoriza cálculo externo
+        // Sync API key must not authorize external freight calculation
         _client.DefaultRequestHeaders.Add("X-Api-Key", "sync-test-key");
         var calcWithSyncKey = await _client.PostAsJsonAsync("/api/v1/frete/amazon/calcular", new
         {
@@ -489,7 +489,7 @@ public sealed class AmazonEndpointsIntegrationTests
     }
 
     [Test]
-    public async Task SyncPushAppsScript_PersisteAtomicamente_ConfigECalculoFuncionam()
+    public async Task SyncPushAppsScript_PersistsAtomically_ConfigAndCalculationWork()
     {
         _client.DefaultRequestHeaders.Add("X-Api-Key", "sync-test-key");
 
@@ -546,7 +546,7 @@ public sealed class AmazonEndpointsIntegrationTests
             Assert.That(syncJson.RootElement.GetProperty("removidos").GetInt32(), Is.EqualTo(0));
         }
 
-        // Lote com erro em um item deve retornar 400 e manter os 2 registros intactos
+        // Batch with an invalid item must return 400 and keep the 2 existing records intact
         var invalidSync = await _client.PostAsJsonAsync("/api/v1/tarifas/amazon/sync", new
         {
             origem = "AUTOMACAO_SHEETS_TARIFAS_AMAZON",
@@ -570,10 +570,34 @@ public sealed class AmazonEndpointsIntegrationTests
         });
         Assert.That(invalidSync.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // Login via cookie HttpOnly para consultar config e calcular frete
+        // Batch with absurd tariff (e.g. Google Sheets date serial 46316) must be atomically rejected
+        var dateSerialSync = await _client.PostAsJsonAsync("/api/v1/tarifas/amazon/sync", new
+        {
+            origem = "AUTOMACAO_SHEETS_TARIFAS_AMAZON",
+            configuracao = syncPayload.configuracao,
+            tarifas = new object[]
+            {
+                new
+                {
+                    id = 47,
+                    modalidade = "DBA",
+                    tipoRegra = "FAIXA_PESO",
+                    descricaoFaixaPeso = "1-2kg",
+                    precoMin = 150,
+                    precoMax = 199.99,
+                    pesoMinKg = 1,
+                    pesoMaxKg = 2,
+                    tarifa = 46316,
+                    freteCliente = "GRATIS"
+                }
+            }
+        });
+        Assert.That(dateSerialSync.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        // Login via HttpOnly cookie to query config and calculate freight
         _client.DefaultRequestHeaders.Remove("X-Api-Key");
         var cookie = await LoginAdminAsync();
-        AuthCookieTestHelper.UseAuthCookie(_client, cookie);
+        AuthCookieTestHelper.UseAccessToken(_client, cookie);
 
         var configRes = await _client.GetAsync("/api/v1/tarifas/amazon/config");
         Assert.That(configRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -605,7 +629,7 @@ public sealed class AmazonEndpointsIntegrationTests
 
     private async Task<string> LoginAdminAsync()
     {
-        AuthCookieTestHelper.UseAuthCookie(_client, null);
+        AuthCookieTestHelper.UseAccessToken(_client, null);
         var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = "admin@easyfrete.test",
@@ -614,6 +638,6 @@ public sealed class AmazonEndpointsIntegrationTests
         Assert.That(login.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var json = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.TryGetProperty("token", out _), Is.False);
-        return AuthCookieTestHelper.ExtractAuthCookie(login);
+        return await AuthCookieTestHelper.ExtractAccessTokenAsync(login);
     }
 }

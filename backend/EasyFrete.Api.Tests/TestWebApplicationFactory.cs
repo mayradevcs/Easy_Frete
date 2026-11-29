@@ -1,7 +1,9 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
 using EasyFrete.Api.Configuration;
 using EasyFrete.Api.Data;
-using EasyFrete.Api.Endpoints;
-using EasyFrete.Api.Services;
+using EasyFrete.Api.Models.Constants;
+using EasyFrete.Api.Services.Email;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -14,35 +16,47 @@ namespace EasyFrete.Api.Tests;
 
 public static class AuthCookieTestHelper
 {
-    public static string ExtractAuthCookie(HttpResponseMessage response)
+    // Login/refresh returns the Access Token (JWT) in the JSON body; it must be sent via "Authorization: Bearer".
+    public static async Task<string> ExtractAccessTokenAsync(HttpResponseMessage response)
+    {
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(json.RootElement.TryGetProperty("accessToken", out var tokenElement), Is.True,
+            "Login/refresh must return accessToken in the body.");
+        var token = tokenElement.GetString();
+        Assert.That(token, Is.Not.Null.And.Not.Empty);
+        return token!;
+    }
+
+    // Refresh Token cookie: HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth, Session Cookie.
+    public static string ExtractRefreshCookie(HttpResponseMessage response)
     {
         Assert.That(response.Headers.TryGetValues("Set-Cookie", out var cookies), Is.True,
-            "Login deve emitir header Set-Cookie.");
+            "Login/refresh must emit a Set-Cookie header.");
 
-        var authCookie = cookies!.FirstOrDefault(c =>
-            c.StartsWith($"{AuthEndpoints.AuthCookieName}=", StringComparison.Ordinal));
-        Assert.That(authCookie, Is.Not.Null,
-            $"Cookie {AuthEndpoints.AuthCookieName} não encontrado em Set-Cookie.");
+        var refreshCookie = cookies!.FirstOrDefault(c =>
+            c.StartsWith($"{AuthConstants.RefreshCookieName}=", StringComparison.Ordinal));
+        Assert.That(refreshCookie, Is.Not.Null,
+            $"Cookie {AuthConstants.RefreshCookieName} not found in Set-Cookie.");
 
-        var lower = authCookie!.ToLowerInvariant();
+        var lower = refreshCookie!.ToLowerInvariant();
         Assert.That(lower, Does.Contain("httponly"));
         Assert.That(lower, Does.Contain("secure"));
-        Assert.That(lower, Does.Contain("samesite=lax"));
-        Assert.That(lower, Does.Contain("path=/"));
+        Assert.That(lower, Does.Contain("samesite=strict"));
+        Assert.That(lower, Does.Contain($"path={AuthConstants.RefreshCookiePath}"));
+        Assert.That(lower, Does.Not.Contain("expires="));
+        Assert.That(lower, Does.Not.Contain("max-age="));
 
-        var pair = authCookie.Split(';', 2)[0];
-        Assert.That(pair.Length, Is.GreaterThan(AuthEndpoints.AuthCookieName.Length + 1));
+        var pair = refreshCookie.Split(';', 2)[0];
+        Assert.That(pair.Length, Is.GreaterThan(AuthConstants.RefreshCookieName.Length + 1));
         return pair;
     }
 
-    public static void UseAuthCookie(HttpClient client, string? cookiePair)
+    public static void UseAccessToken(HttpClient client, string? accessToken)
     {
-        client.DefaultRequestHeaders.Authorization = null;
         client.DefaultRequestHeaders.Remove("Cookie");
-        if (!string.IsNullOrEmpty(cookiePair))
-        {
-            client.DefaultRequestHeaders.Add("Cookie", cookiePair);
-        }
+        client.DefaultRequestHeaders.Authorization = string.IsNullOrEmpty(accessToken)
+            ? null
+            : new AuthenticationHeaderValue("Bearer", accessToken);
     }
 }
 
@@ -67,7 +81,7 @@ public sealed class FakePasswordResetEmailSender : IPasswordResetEmailSender
     {
         if (ThrowOnSend)
         {
-            throw new IOException("Falha simulada de SMTP.");
+            throw new IOException("Simulated SMTP failure.");
         }
 
         _sent.Add(new CapturedResetEmail(toEmail, toName, resetUrl, expiresInMinutes));
@@ -75,14 +89,9 @@ public sealed class FakePasswordResetEmailSender : IPasswordResetEmailSender
     }
 }
 
-public sealed class AdjustableTimeProvider : TimeProvider
+public sealed class AdjustableTimeProvider(DateTimeOffset? start = null) : TimeProvider
 {
-    private DateTimeOffset _utcNow;
-
-    public AdjustableTimeProvider(DateTimeOffset? start = null)
-    {
-        _utcNow = start ?? DateTimeOffset.UtcNow;
-    }
+    private DateTimeOffset _utcNow = start ?? DateTimeOffset.UtcNow;
 
     public override DateTimeOffset GetUtcNow() => _utcNow;
 
@@ -123,7 +132,7 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>, 
             services.RemoveAll<TimeProvider>();
 
             services.AddDbContext<AppDbContext>(options =>
-                options.UseSqlite($"Data Source={DatabasePath}"));
+                options.UseSqlite($"Data Source={DatabasePath};Foreign Keys=True"));
             services.AddSingleton(new ApiSettings
             {
                 AdminEmail = "admin@easyfrete.test",
@@ -131,7 +140,7 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>, 
                 JwtSecret = "easyfrete-tests-jwt-secret-32-chars-minimum",
                 JwtIssuer = "easyfrete-api",
                 JwtAudience = "easyfrete-web",
-                JwtExpirationMinutes = 60,
+                JwtExpirationMinutes = 15,
                 ExternalCalcApiKey = "external-test-key",
                 SyncApiKey = "sync-test-key",
                 SqlitePath = DatabasePath,
