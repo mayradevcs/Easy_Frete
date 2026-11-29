@@ -93,7 +93,7 @@ public sealed class ApiEndpointsIntegrationTests
         });
         Assert.That(tariffSync.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        // Chave de sync não pode autorizar cálculo externo
+        // Sync key must not authorize external freight calculation
         _client.DefaultRequestHeaders.Remove("X-Api-Key");
         _client.DefaultRequestHeaders.Add("X-Api-Key", "sync-test-key");
         var freightCalc = await _client.PostAsJsonAsync("/api/v1/frete/magalu/calcular", new
@@ -131,7 +131,7 @@ public sealed class ApiEndpointsIntegrationTests
         Assert.That(sync.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var adminCookie = await LoginAdminAsync();
-        AuthCookieTestHelper.UseAuthCookie(_client, adminCookie);
+        AuthCookieTestHelper.UseAccessToken(_client, adminCookie);
         var get = await _client.GetAsync("/api/v1/produtos/SKU-TESTE-1");
         Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var json = JsonDocument.Parse(await get.Content.ReadAsStringAsync());
@@ -144,7 +144,7 @@ public sealed class ApiEndpointsIntegrationTests
     public async Task TariffSyncAndFreightCalculationReturn200AndInvalidRequestsReturnErrors()
     {
         var cookie = await LoginAdminAsync();
-        AuthCookieTestHelper.UseAuthCookie(_client, cookie);
+        AuthCookieTestHelper.UseAccessToken(_client, cookie);
 
         var tariffs = await _client.PostAsJsonAsync("/api/v1/tarifas/magalu/sync", new
         {
@@ -215,7 +215,7 @@ public sealed class ApiEndpointsIntegrationTests
     public async Task ProductEndpoints_ListGetNotFoundAndSyncUpsertValidation()
     {
         var cookie = await LoginAdminAsync();
-        AuthCookieTestHelper.UseAuthCookie(_client, cookie);
+        AuthCookieTestHelper.UseAccessToken(_client, cookie);
 
         var emptyBatch = await _client.PostAsJsonAsync("/api/v1/produtos/sync-lote", new
         {
@@ -224,7 +224,7 @@ public sealed class ApiEndpointsIntegrationTests
         });
         Assert.That(emptyBatch.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // Sync via JWT (inserção inicial)
+        // Sync via JWT (initial insert)
         var firstSync = await _client.PostAsJsonAsync("/api/v1/produtos/sync-lote", new
         {
             origem = "JWT-SYNC",
@@ -249,7 +249,7 @@ public sealed class ApiEndpointsIntegrationTests
             Assert.That(firstJson.RootElement.GetProperty("atualizados").GetInt32(), Is.EqualTo(0));
         }
 
-        // Upsert + item inválido no lote
+        // Upsert + invalid item in batch
         var secondSync = await _client.PostAsJsonAsync("/api/v1/produtos/sync-lote", new
         {
             origem = "JWT-SYNC",
@@ -285,7 +285,7 @@ public sealed class ApiEndpointsIntegrationTests
             Assert.That(secondJson.RootElement.GetProperty("erros").GetArrayLength(), Is.EqualTo(1));
         }
 
-        // GET /api/v1/produtos autenticado lista produtos persistidos
+        // Authenticated GET /api/v1/produtos lists persisted products
         var list = await _client.GetAsync("/api/v1/produtos");
         Assert.That(list.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using (var listJson = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
@@ -294,7 +294,7 @@ public sealed class ApiEndpointsIntegrationTests
             Assert.That(listJson.RootElement[0].GetProperty("nome").GetString(), Is.EqualTo("Nome Atualizado"));
         }
 
-        // GET /api/v1/produtos/{sku} inexistente retorna 404
+        // Non-existent GET /api/v1/produtos/{sku} returns 404
         var notFound = await _client.GetAsync("/api/v1/produtos/SKU-NAO-EXISTE");
         Assert.That(notFound.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
@@ -422,7 +422,7 @@ public sealed class ApiEndpointsIntegrationTests
             Assert.That(firstJson.RootElement.GetProperty("removidos").GetInt32(), Is.EqualTo(0));
         }
 
-        // Segundo sync: atualiza id=1 e remove id=2
+        // Second sync: updates id=1 and removes id=2
         var secondSync = await _client.PostAsJsonAsync("/api/v1/tarifas/magalu/sync", new
         {
             origem = "GAS",
@@ -456,7 +456,7 @@ public sealed class ApiEndpointsIntegrationTests
     [Test]
     public async Task FreightCalculation_WithExternalApiKeyAndPersistedSku_Returns200()
     {
-        // Popula produto e tarifa usando SYNC_API_KEY
+        // Populate product and tariff using SYNC_API_KEY
         _client.DefaultRequestHeaders.Add("X-Api-Key", "sync-test-key");
         var syncProd = await _client.PostAsJsonAsync("/api/v1/produtos/sync-lote", new
         {
@@ -500,7 +500,7 @@ public sealed class ApiEndpointsIntegrationTests
         });
         Assert.That(syncTariff.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Calcula frete via EXTERNAL_CALC_API_KEY usando apenas o SKU salvo no banco
+        // Calculate freight via EXTERNAL_CALC_API_KEY using only the persisted SKU
         _client.DefaultRequestHeaders.Remove("X-Api-Key");
         _client.DefaultRequestHeaders.Add("X-Api-Key", "external-test-key");
 
@@ -528,7 +528,7 @@ public sealed class ApiEndpointsIntegrationTests
     public async Task FreightCalculation_Below79WithoutMeasures_Applies3PercentFulfillmentOr4PercentNonFulfillmentPlusFixedFee()
     {
         var cookie = await LoginAdminAsync();
-        AuthCookieTestHelper.UseAuthCookie(_client, cookie);
+        AuthCookieTestHelper.UseAccessToken(_client, cookie);
 
         var sync = await _client.PostAsJsonAsync("/api/v1/tarifas/magalu/sync", new
         {
@@ -610,7 +610,7 @@ public sealed class ApiEndpointsIntegrationTests
 
     private async Task<string> LoginAdminAsync()
     {
-        AuthCookieTestHelper.UseAuthCookie(_client, null);
+        AuthCookieTestHelper.UseAccessToken(_client, null);
         var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = "admin@easyfrete.test",
@@ -619,6 +619,6 @@ public sealed class ApiEndpointsIntegrationTests
         Assert.That(login.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var json = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.TryGetProperty("token", out _), Is.False);
-        return AuthCookieTestHelper.ExtractAuthCookie(login);
+        return await AuthCookieTestHelper.ExtractAccessTokenAsync(login);
     }
 }

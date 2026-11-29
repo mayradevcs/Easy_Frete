@@ -85,11 +85,13 @@ export default function App() {
     }
 
     let cancelled = false;
+    // Restauração silenciosa (F5): o Access Token só existe em memória, então ao montar a
+    // aplicação um novo é obtido via Refresh Token (cookie HttpOnly) antes de liberar as rotas.
     const verificarSessao = async () => {
-      const result = await api.authMe();
+      const result = await api.authRestoreSession();
       if (cancelled) return;
       if (result.ok) {
-        const profile = parseUserProfile(result.data);
+        const profile = parseUserProfile(result.data.usuario);
         if (profile) {
           login(profile);
           return;

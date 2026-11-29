@@ -1,9 +1,8 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EasyFrete.Api.Data;
-using EasyFrete.Api.Models;
+using EasyFrete.Api.Models.Constants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
@@ -38,20 +37,20 @@ public sealed class MasterDeletionAndPasswordResetTests
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var master = db.Usuarios.Single(u => u.Email == "admin@easyfrete.test");
+            var master = db.Users.Single(u => u.Email == "admin@easyfrete.test");
             Assert.That(master.Role, Is.EqualTo(UserRoles.Master));
-            Assert.That(master.Status, Is.EqualTo(UserStatuses.Aprovado));
+            Assert.That(master.Status, Is.EqualTo(UserStatuses.Approved));
             masterId = master.Id;
         }
 
-        // Master pode editar apenas o próprio nome
-        UseBearer(masterToken);
+        // Master can edit only its own name
+        UseSessionCookie(masterToken);
         var renameSelf = await _client.PatchAsJsonAsync(
             $"/api/v1/admin/usuarios/{masterId}",
             new { nome = "Mayra Master" });
         Assert.That(renameSelf.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Master nunca pode se excluir, alterar o próprio e-mail, role ou status
+        // Master can never delete itself or change its own email, role, or status
         var selfDelete = await _client.DeleteAsync($"/api/v1/admin/usuarios/{masterId}");
         Assert.That(selfDelete.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
@@ -65,19 +64,19 @@ public sealed class MasterDeletionAndPasswordResetTests
             new { role = UserRoles.Admin });
         Assert.That(selfRole.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // Cria um Admin comum
+        // Create a common Admin
         var adminId = await RegisterAndApproveAsync("Admin Comum", "admin.comum@easyfrete.test", "SenhaForte123!", UserRoles.Admin, masterToken);
 
-        // Ninguém pode promover outro usuário para Master
-        UseBearer(masterToken);
+        // Nobody can promote another user to Master
+        UseSessionCookie(masterToken);
         var promoteToMaster = await _client.PatchAsJsonAsync(
             $"/api/v1/admin/usuarios/{adminId}",
             new { role = UserRoles.Master });
         Assert.That(promoteToMaster.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // Admin comum NÃO pode alterar nada na Master, nem excluir, nem pedir exclusão da Master
+        // Common Admin cannot edit, delete, or request deletion of Master
         var commonAdminToken = await LoginAsync("admin.comum@easyfrete.test", "SenhaForte123!");
-        UseBearer(commonAdminToken);
+        UseSessionCookie(commonAdminToken);
 
         var tamperName = await _client.PatchAsJsonAsync(
             $"/api/v1/admin/usuarios/{masterId}",
@@ -104,21 +103,21 @@ public sealed class MasterDeletionAndPasswordResetTests
         var userId = await RegisterAndApproveAsync("Usuario Um", "user1@easyfrete.test", "SenhaForte123!", UserRoles.User, masterToken);
 
         var admin1Token = await LoginAsync("admin1@easyfrete.test", "SenhaForte123!");
-        UseBearer(admin1Token);
+        UseSessionCookie(admin1Token);
 
-        // Admin pode editar nome/email/status de User
+        // Admin can edit name/email/status of a User
         var editUser = await _client.PatchAsJsonAsync(
             $"/api/v1/admin/usuarios/{userId}",
             new { nome = "Usuario Editado", email = "user1.editado@easyfrete.test" });
         Assert.That(editUser.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Admin NÃO pode promover User a Admin
+        // Admin cannot promote a User to Admin
         var promoteUser = await _client.PatchAsJsonAsync(
             $"/api/v1/admin/usuarios/{userId}",
             new { role = UserRoles.Admin });
         Assert.That(promoteUser.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        // Admin NÃO pode editar outro Admin nem a si mesmo via painel
+        // Admin cannot edit another Admin or themselves via the admin panel
         var editOtherAdmin = await _client.PatchAsJsonAsync(
             $"/api/v1/admin/usuarios/{admin2Id}",
             new { nome = "Outro Nome" });
@@ -129,7 +128,7 @@ public sealed class MasterDeletionAndPasswordResetTests
             new { nome = "Auto Edit" });
         Assert.That(editSelfAdmin.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        // Admin NÃO pode excluir diretamente nem pedir exclusão de outro Admin
+        // Admin cannot directly delete users or request deletion of another Admin
         var directDelete = await _client.DeleteAsync($"/api/v1/admin/usuarios/{userId}");
         Assert.That(directDelete.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
@@ -147,8 +146,8 @@ public sealed class MasterDeletionAndPasswordResetTests
         var masterToken = await LoginAsync("admin@easyfrete.test", "AdminTeste123!");
         await RegisterAndApproveAsync("Admin Solicitante", "solicitante@easyfrete.test", "SenhaForte123!", UserRoles.Admin, masterToken);
 
-        // Novo usuário se cadastra -> gera notificação de cadastro pendente e NÃO envia e-mail
-        AuthCookieTestHelper.UseAuthCookie(_client, null);
+        // New user registers -> creates pending registration notification and does NOT send email
+        AuthCookieTestHelper.UseAccessToken(_client, null);
         var reg1 = await _client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             nome = "Alvo Aprovacao",
@@ -158,8 +157,8 @@ public sealed class MasterDeletionAndPasswordResetTests
         Assert.That(reg1.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         Assert.That(_factory.EmailSender.SentEmails, Is.Empty);
 
-        // Master vê notificação de novo cadastro pendente
-        UseBearer(masterToken);
+        // Master sees pending registration notification
+        UseSessionCookie(masterToken);
         var masterNotifsRes = await _client.GetAsync("/api/v1/admin/notificacoes");
         Assert.That(masterNotifsRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using (var notifJson = JsonDocument.Parse(await masterNotifsRes.Content.ReadAsStringAsync()))
@@ -167,30 +166,30 @@ public sealed class MasterDeletionAndPasswordResetTests
             Assert.That(notifJson.RootElement.GetProperty("naoLidas").GetInt32(), Is.GreaterThanOrEqualTo(1));
             Assert.That(
                 notifJson.RootElement.GetProperty("itens").EnumerateArray()
-                    .Any(n => n.GetProperty("tipo").GetString() == NotificationTypes.CadastroPendente),
+                    .Any(n => n.GetProperty("tipo").GetString() == NotificationTypes.PendingRegistration),
                 Is.True);
         }
 
-        // Aprova alvo1 e alvo2
-        Guid alvo1Id;
+        // Approve target1 and target2
+        Guid target1Id;
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            alvo1Id = db.Usuarios.Single(u => u.Email == "alvo1@easyfrete.test").Id;
+            target1Id = db.Users.Single(u => u.Email == "alvo1@easyfrete.test").Id;
         }
-        await _client.PatchAsJsonAsync($"/api/v1/admin/usuarios/{alvo1Id}", new { status = UserStatuses.Aprovado });
-        var alvo2Id = await RegisterAndApproveAsync("Alvo Recusa", "alvo2@easyfrete.test", "SenhaForte123!", UserRoles.User, masterToken);
+        await _client.PatchAsJsonAsync($"/api/v1/admin/usuarios/{target1Id}", new { status = UserStatuses.Approved });
+        var target2Id = await RegisterAndApproveAsync("Alvo Recusa", "alvo2@easyfrete.test", "SenhaForte123!", UserRoles.User, masterToken);
 
-        // Alvo1 faz login (obtém JWT válido antes da exclusão)
-        var alvo1Token = await LoginAsync("alvo1@easyfrete.test", "SenhaForte123!");
+        // target1 logs in (gets valid JWT before deletion)
+        var target1Token = await LoginAsync("alvo1@easyfrete.test", "SenhaForte123!");
 
-        // Admin solicita exclusão de alvo1 e alvo2
+        // Admin requests deletion of target1 and target2
         var adminToken = await LoginAsync("solicitante@easyfrete.test", "SenhaForte123!");
-        UseBearer(adminToken);
+        UseSessionCookie(adminToken);
 
         var req1Res = await _client.PostAsJsonAsync("/api/v1/admin/exclusoes", new
         {
-            usuarioAlvoId = alvo1Id,
+            usuarioAlvoId = target1Id,
             motivo = "Colaborador desligado da operação."
         });
         Assert.That(req1Res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
@@ -200,17 +199,17 @@ public sealed class MasterDeletionAndPasswordResetTests
             req1Id = json.RootElement.GetProperty("id").GetGuid();
         }
 
-        // Pedido duplicado para o mesmo usuário retorna 409 Conflict
+        // Duplicate request for the same user returns 409 Conflict
         var dupReq = await _client.PostAsJsonAsync("/api/v1/admin/exclusoes", new
         {
-            usuarioAlvoId = alvo1Id,
+            usuarioAlvoId = target1Id,
             motivo = "Outro motivo duplicado."
         });
         Assert.That(dupReq.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
         var req2Res = await _client.PostAsJsonAsync("/api/v1/admin/exclusoes", new
         {
-            usuarioAlvoId = alvo2Id,
+            usuarioAlvoId = target2Id,
             motivo = "Revisar necessidade de acesso."
         });
         Assert.That(req2Res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
@@ -220,14 +219,14 @@ public sealed class MasterDeletionAndPasswordResetTests
             req2Id = json.RootElement.GetProperty("id").GetGuid();
         }
 
-        // Master recebe notificações de solicitação de exclusão e aprova req1, recusa req2
-        UseBearer(masterToken);
+        // Master receives deletion request notifications, approves req1, and rejects req2
+        UseSessionCookie(masterToken);
         var masterNotifs2 = await _client.GetAsync("/api/v1/admin/notificacoes");
         using (var json = JsonDocument.Parse(await masterNotifs2.Content.ReadAsStringAsync()))
         {
             Assert.That(
                 json.RootElement.GetProperty("itens").EnumerateArray()
-                    .Count(n => n.GetProperty("tipo").GetString() == NotificationTypes.SolicitacaoExclusao && !n.GetProperty("lida").GetBoolean()),
+                    .Count(n => n.GetProperty("tipo").GetString() == NotificationTypes.DeletionRequest && !n.GetProperty("lida").GetBoolean()),
                 Is.EqualTo(2));
         }
 
@@ -240,36 +239,36 @@ public sealed class MasterDeletionAndPasswordResetTests
         });
         Assert.That(rejectRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Alvo1 foi excluído e seu JWT antigo é revogado IMEDIATAMENTE (401)
-        UseBearer(alvo1Token);
+        // target1 was deleted and its old JWT is revoked immediately (401)
+        UseSessionCookie(target1Token);
         var revokedCall = await _client.GetAsync("/api/v1/produtos");
         Assert.That(revokedCall.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        // Admin solicitante recebe as notificações de Aprovada e Recusada + vê histórico completo
-        UseBearer(adminToken);
+        // Requesting Admin receives Approved/Rejected notifications and sees full history
+        UseSessionCookie(adminToken);
         var adminHistory = await _client.GetAsync("/api/v1/admin/exclusoes");
         Assert.That(adminHistory.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using (var histJson = JsonDocument.Parse(await adminHistory.Content.ReadAsStringAsync()))
         {
             var items = histJson.RootElement.EnumerateArray().ToList();
             Assert.That(items.Count, Is.EqualTo(2));
-            Assert.That(items.Any(i => i.GetProperty("status").GetString() == DeletionRequestStatuses.Aprovado), Is.True);
+            Assert.That(items.Any(i => i.GetProperty("status").GetString() == DeletionRequestStatuses.Approved), Is.True);
             Assert.That(items.Any(i =>
-                i.GetProperty("status").GetString() == DeletionRequestStatuses.Recusado &&
+                i.GetProperty("status").GetString() == DeletionRequestStatuses.Rejected &&
                 i.GetProperty("observacaoDecisao").GetString() == "Ainda utiliza o sistema para conferência mensal."), Is.True);
         }
 
         var adminNotifs = await _client.GetAsync("/api/v1/admin/notificacoes");
         using (var notifJson = JsonDocument.Parse(await adminNotifs.Content.ReadAsStringAsync()))
         {
-            var tipos = notifJson.RootElement.GetProperty("itens").EnumerateArray()
+            var types = notifJson.RootElement.GetProperty("itens").EnumerateArray()
                 .Select(n => n.GetProperty("tipo").GetString())
                 .ToList();
-            Assert.That(tipos, Does.Contain(NotificationTypes.ExclusaoAprovada));
-            Assert.That(tipos, Does.Contain(NotificationTypes.ExclusaoRecusada));
+            Assert.That(types, Does.Contain(NotificationTypes.DeletionApproved));
+            Assert.That(types, Does.Contain(NotificationTypes.DeletionRejected));
         }
 
-        // Marcar todas como lidas zera contador
+        // Mark all as read resets unread counter to 0
         var markAll = await _client.PostAsync("/api/v1/admin/notificacoes/marcar-todas-lidas", null);
         Assert.That(markAll.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var adminNotifsAfter = await _client.GetAsync("/api/v1/admin/notificacoes");
@@ -285,26 +284,26 @@ public sealed class MasterDeletionAndPasswordResetTests
         var masterToken = await LoginAsync("admin@easyfrete.test", "AdminTeste123!");
         await RegisterAndApproveAsync("Usuario Reset", "reset@easyfrete.test", "SenhaAntiga123!", UserRoles.User, masterToken);
 
-        // Faz login antes do reset para validar que a sessão antiga será revogada após redefinir
+        // Login before reset to verify the old session is revoked after password reset
         var oldJwt = await LoginAsync("reset@easyfrete.test", "SenhaAntiga123!");
-        AuthCookieTestHelper.UseAuthCookie(_client, null);
+        AuthCookieTestHelper.UseAccessToken(_client, null);
 
-        // 1º envio -> OK + e-mail enviado
+        // 1st send -> OK + email sent
         var first = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "reset@easyfrete.test" });
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(_factory.EmailSender.SentEmails.Count, Is.EqualTo(1));
         var token1 = ExtractTokenFromUrl(_factory.EmailSender.SentEmails[0].ResetUrl);
 
-        // Token em texto plano NUNCA existe salvo no banco (somente SHA-256 hash)
+        // Plaintext token NEVER exists in the database (only SHA-256 hex hash)
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var saved = await db.TokensRedefinicaoSenha.SingleAsync();
+            var saved = await db.PasswordResetTokens.SingleAsync();
             Assert.That(saved.TokenHash, Is.Not.EqualTo(token1));
             Assert.That(saved.TokenHash.Length, Is.EqualTo(64));
         }
 
-        // 2º envio -> OK + 2º e-mail enviado (e 1º token revogado automaticamente)
+        // 2nd send -> OK + 2nd email sent (and 1st token automatically revoked)
         var second = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "reset@easyfrete.test" });
         Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(_factory.EmailSender.SentEmails.Count, Is.EqualTo(2));
@@ -316,12 +315,12 @@ public sealed class MasterDeletionAndPasswordResetTests
         var validateCurrent = await _client.GetAsync($"/api/v1/auth/reset-password/validate?token={Uri.EscapeDataString(token2)}");
         Assert.That(validateCurrent.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // 3º envio dentro de 24h -> BLOQUEADO (429 TooManyRequests), nenhum e-mail extra enviado
+        // 3rd send within 24h -> BLOCKED (429 TooManyRequests), no extra email sent
         var third = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "reset@easyfrete.test" });
         Assert.That(third.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
         Assert.That(_factory.EmailSender.SentEmails.Count, Is.EqualTo(2));
 
-        // Redefine a senha com token2
+        // Reset password with token2
         var resetRes = await _client.PostAsJsonAsync("/api/v1/auth/reset-password", new
         {
             token = token2,
@@ -329,7 +328,7 @@ public sealed class MasterDeletionAndPasswordResetTests
         });
         Assert.That(resetRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Reuso do mesmo token falha (uso único)
+        // Reusing the same token fails (single-use)
         var reuseRes = await _client.PostAsJsonAsync("/api/v1/auth/reset-password", new
         {
             token = token2,
@@ -337,13 +336,22 @@ public sealed class MasterDeletionAndPasswordResetTests
         });
         Assert.That(reuseRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // JWT antigo (antes do reset) foi revogado imediatamente via SecurityStamp
-        UseBearer(oldJwt);
+        // Old JWT (from before reset) was immediately revoked via SecurityStamp
+        UseSessionCookie(oldJwt);
         var callWithOldJwt = await _client.GetAsync("/api/v1/produtos");
         Assert.That(callWithOldJwt.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        AuthCookieTestHelper.UseAuthCookie(_client, null);
+        AuthCookieTestHelper.UseAccessToken(_client, null);
 
-        // Senha antiga não entra mais; nova senha entra normalmente
+        // Every Refresh Token (session) of the user was revoked by the password reset
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var resetUserId = await db.Users.Where(u => u.Email == "reset@easyfrete.test").Select(u => u.Id).SingleAsync();
+            Assert.That(await db.RefreshTokens.CountAsync(t => t.UserId == resetUserId), Is.GreaterThan(0));
+            Assert.That(await db.RefreshTokens.AnyAsync(t => t.UserId == resetUserId && t.RevokedAt == null), Is.False);
+        }
+
+        // Old password no longer works; new password logs in normally
         var oldLogin = await _client.PostAsJsonAsync("/api/v1/auth/login", new
         {
             email = "reset@easyfrete.test",
@@ -354,13 +362,13 @@ public sealed class MasterDeletionAndPasswordResetTests
         var newToken = await LoginAsync("reset@easyfrete.test", "NovaSenhaSegura456!");
         Assert.That(newToken, Is.Not.Empty);
 
-        // Após 24h + 1 min, o bloqueio de envios expira e libera novamente
+        // After 24h + 1 min, the lockout expires and allows sending again
         _factory.Clock.Advance(TimeSpan.FromHours(24).Add(TimeSpan.FromMinutes(1)));
         var after24h = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "reset@easyfrete.test" });
         Assert.That(after24h.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(_factory.EmailSender.SentEmails.Count, Is.EqualTo(3));
 
-        // Token expira após 30 minutos
+        // Token expires after 30 minutes
         var token3 = ExtractTokenFromUrl(_factory.EmailSender.SentEmails[2].ResetUrl);
         _factory.Clock.Advance(TimeSpan.FromMinutes(31));
         var expiredValidate = await _client.GetAsync($"/api/v1/auth/reset-password/validate?token={Uri.EscapeDataString(token3)}");
@@ -370,7 +378,7 @@ public sealed class MasterDeletionAndPasswordResetTests
     [Test]
     public async Task PasswordReset_PreventsAccountEnumeration_ProtectsMaster_AndHandlesUnconfiguredSmtp()
     {
-        // E-mail inexistente retorna 200 genérico, não envia e-mail e ainda sofre bloqueio 2x/24h
+        // Non-existent email returns generic 200, sends no email, and still enforces 2x/24h lockout
         var u1 = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "fantasma@easyfrete.test" });
         var u2 = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "fantasma@easyfrete.test" });
         var u3 = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "fantasma@easyfrete.test" });
@@ -379,41 +387,41 @@ public sealed class MasterDeletionAndPasswordResetTests
         Assert.That(u3.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
         Assert.That(_factory.EmailSender.SentEmails, Is.Empty);
 
-        // Conta Master não gera e-mail de reset (gerenciada via .env), mantendo resposta genérica
+        // Master account does not trigger reset email (managed via .env), preserving generic response
         var masterReset = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "admin@easyfrete.test" });
         Assert.That(masterReset.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(_factory.EmailSender.SentEmails, Is.Empty);
 
-        // Se SMTP não estiver configurado, retorna 503 sem consumir tentativa
+        // If SMTP is unconfigured, returns 503 without consuming an attempt
         _factory.EmailSender.IsConfigured = false;
         var noSmtp = await _client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "outro@easyfrete.test" });
         Assert.That(noSmtp.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
     }
 
-    private void UseBearer(string cookiePair)
+    private void UseSessionCookie(string cookiePair)
     {
-        AuthCookieTestHelper.UseAuthCookie(_client, cookiePair);
+        AuthCookieTestHelper.UseAccessToken(_client, cookiePair);
     }
 
     private async Task<string> LoginAsync(string email, string password)
     {
-        AuthCookieTestHelper.UseAuthCookie(_client, null);
+        AuthCookieTestHelper.UseAccessToken(_client, null);
         var res = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var json = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.TryGetProperty("token", out _), Is.False);
-        return AuthCookieTestHelper.ExtractAuthCookie(res);
+        return await AuthCookieTestHelper.ExtractAccessTokenAsync(res);
     }
 
     private async Task<Guid> RegisterAndApproveAsync(
-        string nome,
+        string name,
         string email,
         string password,
         string role,
         string masterToken)
     {
         _client.DefaultRequestHeaders.Authorization = null;
-        var reg = await _client.PostAsJsonAsync("/api/v1/auth/register", new { nome, email, password });
+        var reg = await _client.PostAsJsonAsync("/api/v1/auth/register", new { nome = name, email, password });
         Assert.That(reg.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         Guid id;
         using (var json = JsonDocument.Parse(await reg.Content.ReadAsStringAsync()))
@@ -421,10 +429,10 @@ public sealed class MasterDeletionAndPasswordResetTests
             id = json.RootElement.GetProperty("id").GetGuid();
         }
 
-        UseBearer(masterToken);
+        UseSessionCookie(masterToken);
         var patch = await _client.PatchAsJsonAsync($"/api/v1/admin/usuarios/{id}", new
         {
-            status = UserStatuses.Aprovado,
+            status = UserStatuses.Approved,
             role
         });
         Assert.That(patch.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -441,6 +449,6 @@ public sealed class MasterDeletionAndPasswordResetTests
             if (kv.Length == 2 && kv[0] == "reset")
                 return Uri.UnescapeDataString(kv[1]);
         }
-        throw new InvalidOperationException($"Token 'reset' não encontrado na URL: {url}");
+        throw new InvalidOperationException($"Token 'reset' not found in URL: {url}");
     }
 }

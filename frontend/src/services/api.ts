@@ -16,11 +16,77 @@ import type {
   SolicitacaoExclusao,
   UsuarioApiResponse,
 } from "../types";
+import {
+  clearAccessToken,
+  getAccessToken,
+  setAccessToken,
+} from "./tokenStore";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "/api/v1").replace(
   /\/$/,
   "",
 );
+
+type RefreshOutcome =
+  | { status: "ok"; data: AuthLoginResponse }
+  | { status: "unauthorized" }
+  | { status: "network" };
+
+// Trava de concorrência: todas as chamadas simultâneas aguardam o mesmo refresh em andamento,
+// evitando múltiplos POST /auth/refresh (o que dispararia a detecção de reuso no back-end).
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+// Época da sessão: incrementada em login, logout e expiração para evitar que um refresh
+// antigo em andamento sobrescreva o estado após logout ou novo login.
+let sessionEpoch = 0;
+
+const refreshSession = (): Promise<RefreshOutcome> => {
+  if (refreshInFlight) return refreshInFlight;
+
+  const epoch = sessionEpoch;
+  refreshInFlight = (async (): Promise<RefreshOutcome> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      if (!response.ok) {
+        if (epoch === sessionEpoch) {
+          clearAccessToken();
+        }
+        return { status: "unauthorized" };
+      }
+
+      const payload = (await response
+        .json()
+        .catch(() => null)) as AuthLoginResponse | null;
+      if (
+        !payload ||
+        typeof payload.accessToken !== "string" ||
+        !payload.accessToken
+      ) {
+        if (epoch === sessionEpoch) {
+          clearAccessToken();
+        }
+        return { status: "unauthorized" };
+      }
+
+      if (epoch !== sessionEpoch) {
+        return { status: "unauthorized" };
+      }
+
+      setAccessToken(payload.accessToken);
+      return { status: "ok", data: payload };
+    } catch {
+      return { status: "network" };
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+};
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
@@ -47,6 +113,7 @@ export interface ApiClient {
     password: string,
   ) => Promise<ApiResult<AuthLoginResponse>>;
   authLogout: () => Promise<ApiResult<MessageApiResponse>>;
+  authRestoreSession: () => Promise<ApiResult<AuthLoginResponse>>;
   authMe: () => Promise<ApiResult<UsuarioApiResponse>>;
   authRegister: (
     nome: string,
@@ -121,21 +188,54 @@ export function createApiClient(onUnauthorized: () => void): ApiClient {
     options: RequestOptions,
   ): Promise<ApiResult<T>> => {
     const useAuth = options.auth !== false;
-
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+    const networkFailure = {
+      ok: false as const,
+      status: 0,
+      error: options.networkError ?? "Sem conexão com o servidor.",
     };
 
-    try {
-      const response = await fetch(`${API_BASE_URL}${path}`, {
+    const send = () => {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      const token = useAuth ? getAccessToken() : null;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      return fetch(`${API_BASE_URL}${path}`, {
         method: options.method ?? "GET",
         credentials: "include",
         headers,
         body:
           options.body !== undefined ? JSON.stringify(options.body) : undefined,
       });
+    };
+
+    try {
+      const sentToken = useAuth ? getAccessToken() : null;
+      let response = await send();
+
+      // Access Token expirado/ausente: se outra chamada já renovou o token em paralelo,
+      // refaz diretamente com o novo token; caso contrário, dispara um único refresh.
+      if (useAuth && response.status === 401) {
+        const currentToken = getAccessToken();
+        if (currentToken && currentToken !== sentToken) {
+          response = await send();
+        } else {
+          const refreshed = await refreshSession();
+          if (refreshed.status === "network") {
+            return networkFailure;
+          }
+          if (refreshed.status === "ok") {
+            response = await send();
+          }
+        }
+      }
 
       if (useAuth && response.status === 401) {
+        sessionEpoch++;
+        clearAccessToken();
         if (!options.suppressUnauthorized) {
           onUnauthorized();
         }
@@ -168,30 +268,51 @@ export function createApiClient(onUnauthorized: () => void): ApiClient {
         data: payload as T,
       };
     } catch {
-      return {
-        ok: false,
-        status: 0,
-        error: options.networkError ?? "Sem conexão com o servidor.",
-      };
+      return networkFailure;
     }
   };
 
   return {
-    authLogin: (email, password) =>
-      request<AuthLoginResponse>("/auth/login", {
+    authLogin: async (email, password) => {
+      const result = await request<AuthLoginResponse>("/auth/login", {
         method: "POST",
         auth: false,
         body: { email, password },
         fallbackError:
           "Não foi possível autenticar. Verifique os dados informados.",
-      }),
+      });
+      if (result.ok) {
+        sessionEpoch++;
+        setAccessToken(result.data?.accessToken ?? null);
+      }
+      return result;
+    },
 
-    authLogout: () =>
-      request<MessageApiResponse>("/auth/logout", {
+    authLogout: async () => {
+      sessionEpoch++;
+      clearAccessToken();
+      return request<MessageApiResponse>("/auth/logout", {
         method: "POST",
         auth: false,
         fallbackError: "Não foi possível encerrar a sessão.",
-      }),
+      });
+    },
+
+    authRestoreSession: async () => {
+      const refreshed = await refreshSession();
+      if (refreshed.status === "ok") {
+        return { ok: true, status: 200, data: refreshed.data };
+      }
+      if (refreshed.status === "network") {
+        return { ok: false, status: 0, error: "Sem conexão com o servidor." };
+      }
+      return {
+        ok: false,
+        status: 401,
+        error: "Sessão expirada.",
+        unauthorized: true,
+      };
+    },
 
     authMe: () =>
       request<UsuarioApiResponse>("/auth/me", {
