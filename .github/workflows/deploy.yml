@@ -1,12 +1,7 @@
+# Projeto descontinuado: triggers automaticos e deploy na VPS foram desativados.
 name: CI/CD — Easy Frete
 
 on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches:
-      - master
   workflow_dispatch:
 
 concurrency:
@@ -146,7 +141,8 @@ jobs:
     name: Deploy to Oracle VPS
     runs-on: ubuntu-latest
     needs: [build-and-push]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    # Deploy desativado apos descontinuacao do ambiente na VPS.
+    if: false
     environment: production
     permissions:
       contents: read

@@ -1,5 +1,12 @@
 # Easy Frete
 
+![Status: Descontinuado](https://img.shields.io/badge/Status-Descontinuado-red)
+![Manutenção: Encerrada](https://img.shields.io/badge/Manuten%C3%A7%C3%A3o-Encerrada-lightgrey)
+[![CI/CD — Easy Frete](https://github.com/mayradevcs/Easy_Frete/actions/workflows/deploy.yml/badge.svg)](https://github.com/mayradevcs/Easy_Frete/actions/workflows/deploy.yml)
+
+> [!WARNING]
+> **Projeto Descontinuado:** Este projeto foi integrado a um ambiente empresarial e **não está mais disponível ao vivo** nem recebe novas atualizações neste repositório. A versão presente aqui corresponde à última atualização pública realizada antes da migração e permanece disponível apenas para consulta e histórico.
+
 Ferramenta de automação e apoio operacional para consulta de produtos, sincronização de tabelas tarifárias e cálculo ágil de fretes.
 
 > **Aviso:** Este projeto **não possui fins comerciais**. Trata-se de uma automação desenvolvida exclusivamente para auxiliar na rotina operacional e resolver problemas práticos do dia a dia.
